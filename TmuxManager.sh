@@ -126,6 +126,17 @@ delete_session() {
     fi
 }
 
+enter_session() {
+    print_sessions
+    [[ ${#NAMES[@]} -eq 0 ]] && { sleep 1; return; }
+    local pick
+    echo -n -e "  ${C5}Nomor sesi buat masuk [Enter = kembali]: ${N}"
+    read -r pick
+    if [[ -n "$pick" && "$pick" -gt 0 && "$pick" -le "${#NAMES[@]}" ]] 2>/dev/null; then
+        tmux attach-session -t "${NAMES[$((pick - 1))]}"
+    fi
+}
+
 main() {
     local choice
     while true; do
@@ -133,18 +144,19 @@ main() {
         echo -e "  ${B}SESI AKTIF${N}   ${GRN}o${N}${D} attached  ${N}o${D} detached${N}"
         print_sessions
         echo ""
-        echo -e "  ${D}[nomor] masuk sesi - [n] sesi baru - [d] hapus sesi - [q] keluar${N}"
-        echo -n -e "  ${C1}> ${N}"
+        echo -e "  ${B}MENU${N}"
+        echo -e "  ${C5}1${N}  Lihat & Masuk Sesi"
+        echo -e "  ${GRN}2${N}  Buat Sesi Baru"
+        echo -e "  ${ORG}3${N}  Hapus Sesi"
+        echo -e "  ${RED}4${N}  Keluar"
+        echo ""
+        echo -n -e "  ${C1}Pilih menu [1-4]: ${N}"
         read -r choice
         case "$choice" in
-            q|Q) echo -e "${YEL}Keluar...${N}"; exit 0 ;;
-            n|N) create_session ;;
-            d|D) delete_session ;;
-            ''|*[!0-9]*) ;;
-            *)
-                if [[ "$choice" -gt 0 && "$choice" -le "${#NAMES[@]}" ]] 2>/dev/null; then
-                    tmux attach-session -t "${NAMES[$((choice - 1))]}"
-                fi ;;
+            1) enter_session ;;
+            2) create_session ;;
+            3) delete_session ;;
+            4|q|Q) echo -e "${YEL}Keluar...${N}"; exit 0 ;;
         esac
     done
 }
