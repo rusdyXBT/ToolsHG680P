@@ -71,6 +71,22 @@ box_line() {
 
 header() { clear; banner; stats_box; }
 
+setup_conf() {
+    # Pasang conf polos ToolsHG680P biar masuk sesi tampilannya kayak shell
+    # biasa (status bar mati). Conf lama dibackup ke ~/.tmux.conf.bak.
+    # Berlaku buat server tmux yang BARU mulai; server yang udah jalan
+    # tetap pake tampilan lama sampai dia mati sendiri.
+    local src
+    src="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/tmux.conf"
+    [[ -f "$src" ]] || return
+    if [[ -f "$HOME/.tmux.conf" ]] && ! grep -q 'ToolsHG680P' "$HOME/.tmux.conf" 2>/dev/null; then
+        cp "$HOME/.tmux.conf" "$HOME/.tmux.conf.bak" 2>/dev/null
+        cp "$src" "$HOME/.tmux.conf" 2>/dev/null
+    elif [[ ! -f "$HOME/.tmux.conf" ]]; then
+        cp "$src" "$HOME/.tmux.conf" 2>/dev/null
+    fi
+}
+
 read_sessions() {
     tmux list-sessions -F '#{session_name}|#{session_windows}|#{session_attached}|#{session_created}|#{session_activity}' 2>/dev/null
 }
@@ -138,6 +154,7 @@ enter_session() {
 }
 
 main() {
+    setup_conf
     local choice
     while true; do
         header
