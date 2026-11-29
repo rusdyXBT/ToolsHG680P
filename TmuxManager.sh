@@ -1,7 +1,8 @@
 #!/bin/bash
 # TmuxManager — kelola sesi tmux: liat & masuk, bikin, hapus.
 # Navigasi: panah ↑/↓ + Enter, ATAU pencet nomornya langsung, q keluar.
-# Murni bash + ANSI — ringan, tanpa animasi, tanpa dependensi.
+# Murni bash + ANSI, tanpa dependensi. Boks header pake ASCII biar selalu
+# rata di semua terminal HP.
 
 # ===== TEMA (ganti di sini aja) =====
 ACC='\033[1;35m'      # aksen utama (ungu)
@@ -10,43 +11,75 @@ HL='\033[1;37;48;5;24m'  # latar baris terpilih
 W='\033[1;37m'; D='\033[0;90m'; G='\033[1;32m'; R='\033[1;31m'; Y='\033[1;33m'
 B='\033[1m'; N='\033[0m'
 
-cols() { local c; c=$(tput cols 2>/dev/null || echo 60); [[ $c -gt 60 ]] && c=60; [[ $c -lt 30 ]] && c=30; echo $c; }
-pad() { printf "%-*s" "$1" "$2"; }
+term_w() {
+    local c
+    c=$(tput cols 2>/dev/null || echo 52)
+    [[ $c -gt 58 ]] && c=58
+    [[ $c -lt 36 ]] && c=36
+    echo $((c - 2))
+}
+
+repeat() { local s="" i; for ((i=0; i<$1; i++)); do s+="$2"; done; echo "$s"; }
+
+stats_line1() {
+    local n
+    n=$(tmux list-sessions 2>/dev/null | wc -l)
+    echo "$(hostname) | $n sesi aktif | $(date '+%H:%M')"
+}
+stats_line2() {
+    local ram disk temp up_h up_m uptime_s
+    ram=$(free -m 2>/dev/null | awk '/Mem:/ {printf "%d/%dMB", $3, $2}')
+    disk=$(df -h / 2>/dev/null | awk 'NR==2 {print $4}')
+    temp=""
+    [[ -r /sys/class/thermal/thermal_zone0/temp ]] && temp=" | $(($(cat /sys/class/thermal/thermal_zone0/temp) / 1000))C"
+    uptime_s=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)
+    up_h=$((uptime_s / 3600)); up_m=$(((uptime_s % 3600) / 60))
+    echo "RAM $ram | Disk sisa $disk | Up ${up_h}j${up_m}m$temp"
+}
+stats_line3() {
+    local ip ssid
+    ip=$(ip route get 1.1.1.1 2>/dev/null | grep -oP 'src \K[0-9.]+' | head -1)
+    [[ -z "$ip" ]] && ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    ssid=$(timeout 1 nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | grep '^yes' | cut -d':' -f2)
+    echo "${ip:-no-ip}${ssid:+ | $ssid}"
+}
+
+box_line() { # $1 teks ASCII, $2 warna teks
+    local t="$1" inner=$(($(term_w) - 4)) fill
+    [[ ${#t} -gt $inner ]] && t="${t:0:$inner}"
+    fill=$((inner - ${#t}))
+    printf "${ACC}|${N} %b%s%*s ${ACC}|${N}\n" "$2" "$t" "$fill" ""
+}
 
 header() {
     clear
-    local W=$(cols) count
-    count=$(tmux list-sessions 2>/dev/null | wc -l)
-    if [[ $W -lt 40 ]]; then
-        echo -e "${ACC2}${B}▚ TMUX MANAGER${N} ${D}· $(hostname) · ${count} sesi · $(date '+%H:%M')${N}"
-        echo ""
-        return
-    fi
-    local inner=$((W - 2)) line
-    line=$(printf '─%.0s' $(seq 1 $inner))
-    echo -e "${ACC}╭${line}╮${N}"
-    printf "${ACC}│${N}  ${ACC2}${B}%-*s${N}${ACC}│${N}\n" $((inner - 2)) "▚ TMUX MANAGER"
-    printf "${ACC}│${N}  ${D}%-*s${N}${ACC}│${N}\n" $((inner - 2)) "$(hostname) · ${count} sesi aktif · $(date '+%H:%M')"
-    echo -e "${ACC}╰${line}╯${N}"
+    local w=$(term_w) bar
+    bar=$(repeat $((w - 2)) "-")
+    echo -e "${ACC}+${bar}+${N}"
+    box_line "TMUX MANAGER" "${ACC2}${B}"
+    box_line "$(stats_line1)" "${D}"
+    box_line "$(stats_line2)" "${D}"
+    box_line "$(stats_line3)" "${D}"
+    echo -e "${ACC}+${bar}+${N}"
     echo ""
 }
 
 menu() {
     local options=("Lihat & Masuk Sesi" "Buat Sesi Baru" "Hapus Sesi" "Keluar")
-    local selected=0 key i W label
+    local selected=0 key i w label
     while true; do
         header
-        W=$(cols)
+        w=$(term_w)
         for i in "${!options[@]}"; do
             label="$((i+1))  ${options[$i]}"
             if [[ $i -eq $selected ]]; then
-                echo -e "  ${ACC}❯${N} ${HL} $(pad $((W - 7)) "$label") ${N}"
+                printf "  ${ACC}>${N} ${HL} %-*s ${N}\n" $((w - 7)) "$label"
             else
-                echo -e "    ${D}$(pad $((W - 7)) "$label")${N}"
+                printf "    ${D}%-*s${N}\n" $((w - 7)) "$label"
             fi
         done
         echo ""
-        echo -e "  ${D}↑/↓ pindah · Enter pilih · nomor = langsung · q keluar${N}"
+        echo -e "  ${D}panah: pindah - Enter: pilih - nomor: langsung - q: keluar${N}"
         read -rsn1 key
         case "$key" in
             $'\x1B')
@@ -71,7 +104,6 @@ run_option() {
     esac
 }
 
-# Baca sesi sekali, format: nama|windows|attached|dibuat|aktivitas
 read_sessions() {
     tmux list-sessions -F '#{session_name}|#{session_windows}|#{session_attached}|#{session_created}|#{session_activity}' 2>/dev/null
 }
@@ -80,15 +112,15 @@ fmt_time() { date -d "@$1" '+%d %b %H:%M' 2>/dev/null || echo "-"; }
 
 list_sessions() {
     header
-    echo -e "  ${B}${W}DAFTAR SESI${N}   ${G}●${N}${D} attached  ${N}○${D} detached${N}"
-    echo -e "  ${ACC}$(printf '─%.0s' $(seq 1 $(($(cols) - 4))))${N}"
+    echo -e "  ${B}${W}DAFTAR SESI${N}   ${G}o${N}${D} attached  ${N}o${D} detached${N}"
+    echo -e "  ${ACC}$(repeat $(($(term_w) - 4)) "-")${N}"
     local names=() name wins att crt act idx=1 dot
     if ! tmux list-sessions >/dev/null 2>&1; then
         echo -e "  ${D}Tidak ada sesi aktif.${N}"
     else
         while IFS='|' read -r name wins att crt act; do
-            [[ $att -gt 0 ]] && dot="${G}●${N}" || dot="${D}○${N}"
-            printf "  ${ACC2}%-3s${N} %b %-16s ${D}%s win · buat %s · aktif %s${N}\n" \
+            [[ $att -gt 0 ]] && dot="${G}o${N}" || dot="${D}o${N}"
+            printf "  ${ACC2}%-3s${N} %b %-16s ${D}%s win - buat %s - aktif %s${N}\n" \
                 "$idx." "$dot" "$name" "$wins" "$(fmt_time $crt)" "$(fmt_time $act)"
             names+=("$name"); ((idx++))
         done < <(read_sessions)
@@ -106,9 +138,9 @@ create_session() {
     echo -n -e "  ${ACC2}Nama sesi baru: ${N}"
     read -r name
     if [[ -n "$name" ]] && tmux new-session -d -s "$name" 2>/dev/null; then
-        echo -e "  ${G}✓ Sesi '$name' dibuat.${N}"
+        echo -e "  ${G}OK - sesi '$name' dibuat.${N}"
     else
-        echo -e "  ${R}✗ Gagal — nama kosong atau sudah dipakai.${N}"
+        echo -e "  ${R}Gagal - nama kosong atau sudah dipakai.${N}"
     fi
     read -n 1 -s -r -p "  [tekan apa aja buat kembali]"
 }
@@ -116,7 +148,7 @@ create_session() {
 delete_session() {
     header
     echo -e "  ${B}${W}HAPUS SESI${N}"
-    echo -e "  ${ACC}$(printf '─%.0s' $(seq 1 $(($(cols) - 4))))${N}"
+    echo -e "  ${ACC}$(repeat $(($(term_w) - 4)) "-")${N}"
     local names=() name wins att crt act idx=1
     if ! tmux list-sessions >/dev/null 2>&1; then
         echo -e "  ${D}Tidak ada sesi aktif.${N}"
@@ -135,7 +167,7 @@ delete_session() {
         read -rsn1 yn; echo ""
         if [[ "$yn" == "y" || "$yn" == "Y" ]]; then
             tmux kill-session -t "$target"
-            echo -e "  ${G}✓ Sesi '$target' dihapus.${N}"
+            echo -e "  ${G}OK - sesi '$target' dihapus.${N}"
         else
             echo -e "  ${D}Batal.${N}"
         fi
