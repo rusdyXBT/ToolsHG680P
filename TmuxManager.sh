@@ -1,7 +1,9 @@
 #!/bin/bash
-# TmuxManager — kelola sesi tmux model biasa: daftar nomor + ketik pilihan.
-# Ga pake mode raw/panah — semua input ketikan normal + Enter, kayak shell biasa.
-# Sesi baru SELALU mulai di $HOME, bukan di folder tempat script dijalanin.
+# TmuxManager — kelola sesi tmux.
+# Kontrol: panah atas/bawah + Enter, ATAU pencet nomornya (langsung jalan),
+# q = kembali/keluar. Nama sesi baru diketik biasa + Enter.
+# Sesi baru SELALU mulai di $HOME. Kalo script jalan DI DALAM tmux, masuk
+# sesi pake switch-client (attach biasa ditolak tmux kalo nested).
 # Murni bash + ANSI 256 warna, tanpa dependensi.
 
 # ===== TEMA =====
@@ -9,6 +11,7 @@ N='\033[0m'; B='\033[1m'; D='\033[0;90m'; W='\033[1;37m'
 C1='\033[1;38;5;213m'; C2='\033[1;38;5;177m'; C3='\033[1;38;5;141m'
 C4='\033[1;38;5;111m'; C5='\033[1;38;5;81m'
 GRN='\033[1;38;5;84m'; YEL='\033[1;38;5;221m'; RED='\033[1;38;5;203m'; ORG='\033[1;38;5;215m'
+HL='\033[1;37;48;5;24m'
 
 term_w() {
     local c
@@ -74,10 +77,8 @@ box_line() {
 header() { clear; banner; stats_box; }
 
 setup_conf() {
-    # Pasang conf polos ToolsHG680P biar masuk sesi tampilannya kayak shell
+    # Pasang conf polos ToolsHG680P: masuk sesi tampilannya kayak shell
     # biasa (status bar mati). Conf lama dibackup ke ~/.tmux.conf.bak.
-    # Berlaku buat server tmux yang BARU mulai; server yang udah jalan
-    # tetap pake tampilan lama sampai dia mati sendiri.
     local src
     src="$(cd "$(dirname "$0")" 2>/dev/null && pwd)/tmux.conf"
     [[ -f "$src" ]] || return
@@ -90,26 +91,79 @@ setup_conf() {
 }
 
 read_sessions() {
-    tmux list-sessions -F '#{session_name}|#{session_windows}|#{session_attached}|#{session_created}|#{session_activity}' 2>/dev/null
+    tmux list-sessions -F '#{session_name}|#{session_windows}|#{session_attached}|#{session_activity}' 2>/dev/null
 }
 fmt_time() { date -d "@$1" '+%d %b %H:%M' 2>/dev/null || echo "-"; }
 
-print_sessions() { # ngisi array global NAMES, cetak daftar bernomor
+load_sessions() { # isi NAMES + cetak daftar (dipake header menu utama)
     NAMES=()
-    local name wins att crt act idx=1 dot
-    if ! tmux list-sessions >/dev/null 2>&1; then
-        echo -e "  ${D}Belum ada sesi. Bikin baru aja.${N}"
-        return
-    fi
-    while IFS='|' read -r name wins att crt act; do
+    local name wins att act dot
+    while IFS='|' read -r name wins att act; do
         [[ $att -gt 0 ]] && dot="${GRN}o${N}" || dot="${D}o${N}"
         printf "  ${C5}%-3s${N} %b %-16s ${D}%s win - aktif %s${N}\n" \
-            "$idx." "$dot" "$name" "$wins" "$(fmt_time $act)"
-        NAMES+=("$name"); ((idx++))
+            "$((${#NAMES[@]} + 1))." "$dot" "$name" "$wins" "$(fmt_time $act)"
+        NAMES+=("$name")
     done < <(read_sessions)
+    [[ ${#NAMES[@]} -eq 0 ]] && echo -e "  ${D}Belum ada sesi. Bikin baru aja.${N}"
+}
+
+enter_target() { # $1 = nama sesi
+    if [[ -n "$TMUX" ]]; then
+        # Di dalam tmux: attach ditolak, wajib switch-client.
+        tmux switch-client -t "$1" && exit 0
+        echo -e "  ${RED}Gagal pindah ke sesi '$1'.${N}"
+        sleep 1
+    else
+        tmux attach-session -t "$1"
+    fi
+}
+
+# Menu generik: panah + Enter, nomor = langsung pilih, q = batal (-1).
+# $1 = judul; sisa argumen = label item. Hasil: index terpilih di stdout.
+pick_menu() {
+    local title="$1"; shift
+    local items=("$@") selected=0 key i w label
+    while true; do
+        header
+        echo -e "  ${B}${title}${N}"
+        echo ""
+        w=$(term_w)
+        for i in "${!items[@]}"; do
+            label="$((i+1))  ${items[$i]}"
+            if [[ $i -eq $selected ]]; then
+                printf "  ${C1}>${N} ${HL} %-*s ${N}\n" $((w - 7)) "$label"
+            else
+                printf "    ${W}%-*s${N}\n" $((w - 7)) "$label"
+            fi
+        done
+        echo ""
+        echo -e "  ${D}panah: pindah - Enter: pilih - nomor: langsung - q: kembali${N}"
+        read -rsn1 key
+        case "$key" in
+            $'\x1B')
+                read -rsn2 -t 0.1 key
+                case "$key" in
+                    '[A') ((selected--)); [[ $selected -lt 0 ]] && selected=$((${#items[@]} - 1)) ;;
+                    '[B') ((selected++)); [[ $selected -ge ${#items[@]} ]] && selected=0 ;;
+                esac ;;
+            '') PICK=$selected; return ;;
+            [1-9])
+                if [[ $key -le ${#items[@]} ]]; then PICK=$((key - 1)); return; fi ;;
+            q|Q) PICK=-1; return ;;
+        esac
+    done
+}
+
+enter_session() {
+    local names=() name wins att act
+    while IFS='|' read -r name wins att act; do names+=("$name"); done < <(read_sessions)
+    [[ ${#names[@]} -eq 0 ]] && return
+    pick_menu "MASUK SESI" "${names[@]}"
+    [[ "$PICK" =~ ^[0-9]+$ ]] && enter_target "${names[$PICK]}"
 }
 
 create_session() {
+    header
     local name
     echo -n -e "  ${GRN}Nama sesi baru: ${N}"
     read -r name
@@ -117,7 +171,7 @@ create_session() {
     if tmux new-session -d -s "$name" -c "$HOME" 2>/dev/null; then
         echo -e "  ${GRN}OK - sesi '$name' dibuat di HOME, langsung masuk...${N}"
         sleep 1
-        tmux attach-session -t "$name"
+        enter_target "$name"
     else
         echo -e "  ${RED}Gagal - nama sudah dipakai.${N}"
         sleep 1
@@ -125,57 +179,71 @@ create_session() {
 }
 
 delete_session() {
-    print_sessions
-    [[ ${#NAMES[@]} -eq 0 ]] && { sleep 1; return; }
-    local pick yn target
-    echo -n -e "  ${C5}Nomor sesi buat dihapus [Enter = batal]: ${N}"
-    read -r pick
-    if [[ -n "$pick" && "$pick" -gt 0 && "$pick" -le "${#NAMES[@]}" ]] 2>/dev/null; then
-        target="${NAMES[$((pick - 1))]}"
-        echo -n -e "  ${RED}${B}Hapus sesi '$target'? [y/n] ${N}"
-        read -r yn
-        if [[ "$yn" == "y" || "$yn" == "Y" ]]; then
-            tmux kill-session -t "$target"
-            echo -e "  ${GRN}OK - sesi '$target' dihapus.${N}"
-        else
-            echo -e "  ${D}Batal.${N}"
-        fi
-        sleep 1
+    local names=() name wins att act yn target
+    while IFS='|' read -r name wins att act; do names+=("$name"); done < <(read_sessions)
+    [[ ${#names[@]} -eq 0 ]] && return
+    pick_menu "HAPUS SESI" "${names[@]}"
+    [[ "$PICK" =~ ^[0-9]+$ ]] || return
+    target="${names[$PICK]}"
+    header
+    echo -n -e "  ${RED}${B}Hapus sesi '$target'? [y/n] ${N}"
+    read -rsn1 yn; echo ""
+    if [[ "$yn" == "y" || "$yn" == "Y" ]]; then
+        tmux kill-session -t "$target"
+        echo -e "  ${GRN}OK - sesi '$target' dihapus.${N}"
+    else
+        echo -e "  ${D}Batal.${N}"
     fi
-}
-
-enter_session() {
-    print_sessions
-    [[ ${#NAMES[@]} -eq 0 ]] && { sleep 1; return; }
-    local pick
-    echo -n -e "  ${C5}Nomor sesi buat masuk [Enter = kembali]: ${N}"
-    read -r pick
-    if [[ -n "$pick" && "$pick" -gt 0 && "$pick" -le "${#NAMES[@]}" ]] 2>/dev/null; then
-        tmux attach-session -t "${NAMES[$((pick - 1))]}"
-    fi
+    sleep 1
 }
 
 main() {
     setup_conf
-    local choice
     while true; do
         header
         echo -e "  ${B}SESI AKTIF${N}   ${GRN}o${N}${D} attached  ${N}o${D} detached${N}"
-        print_sessions
+        load_sessions
         echo ""
         echo -e "  ${B}MENU${N}"
-        echo -e "  ${C5}1${N}  Lihat & Masuk Sesi"
-        echo -e "  ${GRN}2${N}  Buat Sesi Baru"
-        echo -e "  ${ORG}3${N}  Hapus Sesi"
-        echo -e "  ${RED}4${N}  Keluar"
-        echo ""
-        echo -n -e "  ${C1}Pilih menu [1-4]: ${N}"
-        read -r choice
-        case "$choice" in
-            1) enter_session ;;
-            2) create_session ;;
-            3) delete_session ;;
-            4|q|Q) echo -e "${YEL}Keluar...${N}"; exit 0 ;;
+        pick_main
+        case "$PICK" in
+            0) enter_session ;;
+            1) create_session ;;
+            2) delete_session ;;
+            3|-1) echo -e "${YEL}Keluar...${N}"; exit 0 ;;
+        esac
+    done
+}
+
+pick_main() {
+    # Kayak pick_menu tapi nempel di layar utama (ga gambar header ulang).
+    # Gambar pertama nulis biasa; gambar ulang naik 6 baris (4 item + kosong + hint).
+    local items=("Lihat & Masuk Sesi" "Buat Sesi Baru" "Hapus Sesi" "Keluar")
+    local selected=0 key i w label first=1
+    while true; do
+        [[ $first -eq 0 ]] && printf '\033[6A'
+        first=0
+        w=$(term_w)
+        for i in "${!items[@]}"; do
+            label="$((i+1))  ${items[$i]}"
+            if [[ $i -eq $selected ]]; then
+                printf "\r\033[2K  ${C1}>${N} ${HL} %-*s ${N}\n" $((w - 7)) "$label"
+            else
+                printf "\r\033[2K    ${W}%-*s${N}\n" $((w - 7)) "$label"
+            fi
+        done
+        printf '\n\033[2K  %b\n' "${D}panah: pindah - Enter: pilih - nomor: langsung - q: keluar${N}"
+        read -rsn1 key
+        case "$key" in
+            $'\x1B')
+                read -rsn2 -t 0.1 key
+                case "$key" in
+                    '[A') ((selected--)); [[ $selected -lt 0 ]] && selected=3 ;;
+                    '[B') ((selected++)); [[ $selected -ge 4 ]] && selected=0 ;;
+                esac ;;
+            '') PICK=$selected; return ;;
+            [1-4]) PICK=$((key - 1)); return ;;
+            q|Q) PICK=-1; return ;;
         esac
     done
 }
