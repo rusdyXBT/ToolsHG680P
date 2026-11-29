@@ -14,5 +14,3 @@ Tools bash ringan buat STB HG680P (Armbian) — murni bash + ANSI, tanpa depende
 chmod +x *.sh
 ./TmuxManager.sh
 ```
-
-`TmuxManager.sh` dan `Cleaner.sh` berangkat dari [0xZepeto/TmuxManager](https://github.com/0xZepeto/TmuxManager), diadaptasi + diganti tampilannya.
