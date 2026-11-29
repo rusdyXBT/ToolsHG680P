@@ -24,16 +24,16 @@ repeat() { local s="" i; for ((i=0; i<$1; i++)); do s+="$2"; done; echo "$s"; }
 
 banner() {
     local w=$(term_w) bp sp
-    bp=$(( (w - 23) / 2 + 2 ))
-    sp=$(( (w - 40) / 2 + 2 ))
+    bp=$(( (w - 31) / 2 + 2 ))
+    sp=$(( (w - 13) / 2 + 2 ))
     [[ $bp -lt 0 ]] && bp=0
     [[ $sp -lt 0 ]] && sp=0
-    printf '%*s%b\n' $bp '' "${C1}█████ █   █ █   █ █   █${N}"
-    printf '%*s%b\n' $bp '' "${C2}  █   ██ ██ █   █  █ █ ${N}"
-    printf '%*s%b\n' $bp '' "${C3}  █   █ █ █ █   █   █  ${N}"
-    printf '%*s%b\n' $bp '' "${C4}  █   █   █ █   █  █ █ ${N}"
-    printf '%*s%b\n' $bp '' "${C5}  █   █   █  ███  █   █${N}"
-    printf '%*s%b\n' $sp '' "${C2}${B}M A N A G E R${N}  ${D}- kelola sesi tmux STB lu${N}"
+    printf '%*s%b\n' $bp '' "${C1}███████ █     █ █     █ █     █${N}"
+    printf '%*s%b\n' $bp '' "${C2}  ███   ██   ██ █     █  █   █ ${N}"
+    printf '%*s%b\n' $bp '' "${C3}  ███   █ █ █ █ █     █   █ █  ${N}"
+    printf '%*s%b\n' $bp '' "${C4}  ███   █  █  █ █     █  █   █ ${N}"
+    printf '%*s%b\n' $bp '' "${C5}  ███   █     █  █████  █     █${N}"
+    printf '%*s%b\n' $sp '' "${C2}${B}M A N A G E R${N}"
     echo ""
 }
 
