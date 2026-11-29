@@ -23,13 +23,12 @@ term_w() {
 repeat() { local s="" i; for ((i=0; i<$1; i++)); do s+="$2"; done; echo "$s"; }
 
 banner() {
-    echo -e "  ${C1}████████╗███╗   ███╗██╗   ██╗██╗  ██╗${N}"
-    echo -e "  ${C2}╚══██╔══╝████╗ ████║██║   ██║╚██╗██╔╝${N}"
-    echo -e "  ${C3}   ██║   ██╔████╔██║██║   ██║ ╚███╔╝ ${N}"
-    echo -e "  ${C4}   ██║   ██║╚██╔╝██║██║   ██║ ██╔██╗ ${N}"
-    echo -e "  ${C5}   ██║   ██║ ╚═╝ ██║╚██████╔╝██╔╝ ██╗${N}"
-    echo -e "  ${C5}   ╚═╝   ╚═╝     ╚═╝ ╚═════╝ ╚═╝  ╚═╝${N}"
-    echo -e "  ${C2}${B}M A N A G E R${N}  ${D}· kelola sesi tmux STB lu${N}"
+    echo -e "  ${C1}█████ █   █ █   █ █   █${N}"
+    echo -e "  ${C2}  █   ██ ██ █   █  █ █ ${N}"
+    echo -e "  ${C3}  █   █ █ █ █   █   █  ${N}"
+    echo -e "  ${C4}  █   █   █ █   █  █ █ ${N}"
+    echo -e "  ${C5}  █   █   █  ███  █   █${N}"
+    echo -e "  ${C2}${B}M A N A G E R${N}  ${D}- kelola sesi tmux STB lu${N}"
     echo ""
 }
 
@@ -44,7 +43,7 @@ stats_box() {
     if [[ -r /sys/class/thermal/thermal_zone0/temp ]]; then
         temp=$(($(cat /sys/class/thermal/thermal_zone0/temp) / 1000))
         [[ $temp -ge 70 ]] && tcol="$RED" || { [[ $temp -ge 55 ]] && tcol="$ORG"; }
-        temp=" | Suhu ${tcol}${temp}C${N}${D}"
+        temp=$(printf ' | SUHU %b%sC%b' "$tcol" "$temp" "$N")
     fi
     up_s=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)
     up="Up $((up_s / 3600))j$(((up_s % 3600) / 60))m"
@@ -52,18 +51,19 @@ stats_box() {
     [[ -z "$ip" ]] && ip=$(hostname -I 2>/dev/null | awk '{print $1}')
     ssid=$(timeout 1 nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | grep '^yes' | cut -d':' -f2)
     echo -e "  ${C1}+${bar}+${N}"
-    box_line "HOST  $(hostname)   JAM $(date '+%H:%M')   SESI $n aktif"
-    box_line "RAM   $ram"
-    box_line "DISK  sisa $disk   $up$temp"
-    box_line "IP    ${ip:-no-ip}${ssid:+   SSID $ssid}"
+    box_line "HOST $(hostname) | JAM $(date '+%H:%M') | SESI $n aktif"
+    box_line "RAM  $ram"
+    box_line "DISK sisa $disk | $up$temp"
+    box_line "IP   ${ip:-no-ip}${ssid:+ | SSID $ssid}"
     echo -e "  ${C1}+${bar}+${N}"
     echo ""
 }
 
 box_line() {
-    local t="$1" inner=$(($(term_w) - 6)) fill
-    [[ ${#t} -gt $inner ]] && t="${t:0:$inner}"
-    fill=$((inner - ${#t}))
+    local t="$1" inner=$(($(term_w) - 6)) fill vis
+    vis=$(printf '%s' "$t" | sed $'s/\033\\[[0-9;]*m//g')
+    [[ ${#vis} -gt $inner ]] && { t="${vis:0:$inner}"; vis="$t"; }
+    fill=$((inner - ${#vis}))
     printf "  ${C1}|${N} ${D}%s%*s${N} ${C1}|${N}\n" "$t" "$fill" ""
 }
 
