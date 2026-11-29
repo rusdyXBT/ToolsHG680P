@@ -23,18 +23,23 @@ term_w() {
 repeat() { local s="" i; for ((i=0; i<$1; i++)); do s+="$2"; done; echo "$s"; }
 
 banner() {
-    echo -e "  ${C1}█████ █   █ █   █ █   █${N}"
-    echo -e "  ${C2}  █   ██ ██ █   █  █ █ ${N}"
-    echo -e "  ${C3}  █   █ █ █ █   █   █  ${N}"
-    echo -e "  ${C4}  █   █   █ █   █  █ █ ${N}"
-    echo -e "  ${C5}  █   █   █  ███  █   █${N}"
-    echo -e "  ${C2}${B}M A N A G E R${N}  ${D}- kelola sesi tmux STB lu${N}"
+    local w=$(term_w) bp sp
+    bp=$(( (w - 23) / 2 + 2 ))
+    sp=$(( (w - 40) / 2 + 2 ))
+    [[ $bp -lt 0 ]] && bp=0
+    [[ $sp -lt 0 ]] && sp=0
+    printf '%*s%b\n' $bp '' "${C1}█████ █   █ █   █ █   █${N}"
+    printf '%*s%b\n' $bp '' "${C2}  █   ██ ██ █   █  █ █ ${N}"
+    printf '%*s%b\n' $bp '' "${C3}  █   █ █ █ █   █   █  ${N}"
+    printf '%*s%b\n' $bp '' "${C4}  █   █   █ █   █  █ █ ${N}"
+    printf '%*s%b\n' $bp '' "${C5}  █   █   █  ███  █   █${N}"
+    printf '%*s%b\n' $sp '' "${C2}${B}M A N A G E R${N}  ${D}- kelola sesi tmux STB lu${N}"
     echo ""
 }
 
 stats_box() {
     local w=$(term_w) bar n ram disk temp up_s up ip ssid tcol
-    bar=$(repeat $((w - 2)) "-")
+    bar=$(repeat $((w - 4)) "-")
     n=$(tmux list-sessions 2>/dev/null | wc -l)
     ram=$(free -m 2>/dev/null | awk '/Mem:/ {printf "%d/%dMB", $3, $2}')
     disk=$(df -h / 2>/dev/null | awk 'NR==2 {print $4}')
