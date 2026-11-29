@@ -1,4 +1,4 @@
-# stb-tools
+# Toolsh680p
 
 Tools bash ringan buat STB HG680P (Armbian) — murni bash + ANSI, tanpa dependensi.
 
